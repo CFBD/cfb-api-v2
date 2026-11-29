@@ -13,6 +13,7 @@ import {
   TeamStat,
 } from './types';
 import { QueryCreator, sql } from 'kysely';
+import { createAdvancedSeasonCache } from './advancedSeasonCache';
 
 import type { DB } from '../../config/types/db';
 
@@ -1339,7 +1340,33 @@ export const getCategories = async (): Promise<string[]> => {
   return results.map((r) => r.name);
 };
 
-export const getAdvancedStats = async (
+const cachedWholeSeason = createAdvancedSeasonCache();
+
+export const getAdvancedStats = (
+  year?: number,
+  team?: string,
+  excludeGarbageTime = false,
+  startWeek?: number,
+  endWeek?: number,
+  classification = DivisionClassification.FBS,
+): Promise<AdvancedSeasonStat[]> => {
+  const load = () =>
+    loadAdvancedStats(
+      year,
+      team,
+      excludeGarbageTime,
+      startWeek,
+      endWeek,
+      classification,
+    );
+  if (!year || team || startWeek !== undefined || endWeek !== undefined) {
+    return load();
+  }
+
+  return cachedWholeSeason(year, classification, excludeGarbageTime, load);
+};
+
+const loadAdvancedStats = async (
   year?: number,
   team?: string,
   excludeGarbageTime?: boolean,
@@ -1611,14 +1638,12 @@ export const getAdvancedStats = async (
     params,
   );
 
-  const fullResults = await replicaDb.task(async (t) => {
-    return await t.batch([mainTask, scoringOppTasks, fieldPositionTask]);
-  });
-
-  const results = fullResults[0];
+  const [results, scoringOppResults, fieldPositionResults] = await Promise.all([
+    mainTask,
+    scoringOppTasks,
+    fieldPositionTask,
+  ]);
   const havocResults = await havocTaskQuery.execute();
-  const scoringOppResults = fullResults[1];
-  const fieldPositionResults = fullResults[2];
 
   let stats: AdvancedSeasonStat[] = [];
   const years = Array.from(new Set(results.map((r) => r.season)));

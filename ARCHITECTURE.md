@@ -110,7 +110,7 @@ Production requires these private configuration values:
 | ---------------------------------- | -------------------------------------------------------------- |
 | `CFBD_PUBLIC_PAGE_SERVICE_USER_ID` | Positive numeric auth-user ID for curated website page traffic |
 | `CFBD_EXPORTER_SERVICE_USER_ID`    | Distinct positive numeric auth-user ID for exporter traffic    |
-| `REDIS_URL`                        | Scoreboard Redis endpoint                                      |
+| `REDIS_URL`                        | Shared Redis endpoint for scoreboard, previews, rankings and advanced season stats |
 | `REDIS_PASSWORD`                   | Redis password when required by the endpoint                   |
 
 The IDs classify already authenticated users; they are not credentials. Both
@@ -572,6 +572,30 @@ defense participate in its game, and every guarded rusher holds one of those
 stats. The original predicates still filter. Each join sits directly after
 the table it narrows; these queries exceed `join_collapse_limit`, and the same
 condition written as a later join or `WHERE … IN` was applied too late.
+
+## Advanced season stats
+
+`GET /stats/season/advanced` shares whole-season results through the existing
+`REDIS_URL` connection, keyed by year, classification and garbage-time
+filtering. A successful result is fresh for 60 seconds from calculation.
+Workers share identical local requests and keep the eight most recent results
+in memory with their original expiry. If Redis is unavailable, this local
+cache continues to serve and refresh results.
+
+On a shared miss, one worker takes a 90-second Redis lease. Other workers wait
+up to 30 seconds for that result, then return HTTP 503 with `Retry-After: 5`
+if the refresh is still running. A worker that loses its lease cannot overwrite
+the new owner's result. Redis operations time out after 250 milliseconds.
+Team and week filters use the live queries. The service awaits the three
+submitted replica queries directly, then reads havoc totals. Authentication
+and quota handling apply to each request, including cache hits.
+
+To shed load during an incident, set `PAUSE_ADVANCED_SEASON_STATS=true` on
+each API container and recreate it with the updated environment. The route
+then returns HTTP 503 with `Retry-After: 60` and `Cache-Control: no-store`
+before authentication, quota accounting, or queries. Check the public route
+for the 503 and monitor replica statement counts as outstanding work drains.
+Unset the flag and recreate the containers to resume service.
 
 ## Player season stats
 

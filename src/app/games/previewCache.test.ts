@@ -1,45 +1,11 @@
-import {
-  createPreviewCache,
-  PreviewRedis,
-  cacheLifetime,
-} from './previewCache';
+import { createPreviewCache, cacheLifetime } from './previewCache';
+import { deferred, fakeRedis } from '../../test/cacheRedis';
 const valid = (v: unknown): v is { value: number } =>
   typeof v === 'object' &&
   v !== null &&
   'value' in v &&
   typeof v.value === 'number' &&
   Number.isFinite(v.value);
-const fakeRedis = () => {
-  const entries = new Map<string, { value: string; expires: number }>();
-  const get = (key: string) => {
-    const entry = entries.get(key);
-    return entry && entry.expires > Date.now() ? entry.value : null;
-  };
-  const client: PreviewRedis = {
-    get: jest.fn(async (key) => get(key)),
-    set: jest.fn(async (key, value, options) => {
-      if (get(key) !== null) return null;
-      entries.set(key, { value, expires: Date.now() + options.PX });
-      return 'OK';
-    }),
-    eval: jest.fn(async (script, { keys, arguments: args }) => {
-      if (get(keys[0]) !== args[0]) return 0;
-      if (script.includes('psetex'))
-        entries.set(keys[1], {
-          value: args[2],
-          expires: Date.now() + Number(args[1]),
-        });
-      else entries.delete(keys[0]);
-      return 1;
-    }),
-  };
-  return { client, entries };
-};
-const deferred = <T>() => {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
-};
 afterEach(() => jest.useRealTimers());
 it('coalesces locally and across two workers while retaining cached data', async () => {
   const { client } = fakeRedis();

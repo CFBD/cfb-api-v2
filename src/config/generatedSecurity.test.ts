@@ -9,6 +9,7 @@ import spec from '../../build/swagger.json';
 import { RegisterRoutes } from '../../build/routes';
 import { TeamsController } from '../app/teams/controller';
 import errorHandler from './errors';
+import { configureServer } from './express';
 
 interface Operation {
   operationId?: string;
@@ -101,4 +102,34 @@ describe('generated security inventory', () => {
       jest.restoreAllMocks();
     }
   });
+
+  test.each([true, false])(
+    'season advanced incident pause enabled=%s',
+    async (paused) => {
+      const environment = jest.replaceProperty(process, 'env', {
+        ...process.env,
+        PAUSE_ADVANCED_SEASON_STATS: String(paused),
+      });
+      try {
+        const app = await configureServer(express());
+        const server = app.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        try {
+          const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+          const result = await fetch(`${url}/Stats/Season/Advanced/?year=2026`);
+          expect(result.status).toBe(paused ? 503 : 401);
+          if (paused) {
+            expect(result.headers.get('retry-after')).toBe('60');
+            expect(result.headers.get('cache-control')).toBe('no-store');
+          }
+          expect((await fetch(`${url}/stats/game/advanced`)).status).toBe(401);
+        } finally {
+          server.closeAllConnections();
+          await closeServer(server);
+        }
+      } finally {
+        environment.restore();
+      }
+    },
+  );
 });

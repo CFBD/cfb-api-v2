@@ -42,6 +42,13 @@ export const configureServer = async (
   app.use(Sentry.Handlers.errorHandler());
 
   app.use(middlewares.cors);
+  if (process.env.PAUSE_ADVANCED_SEASON_STATS === 'true') {
+    app.get('/stats/season/advanced', (_req, res) => {
+      res.set('Retry-After', '60');
+      res.set('Cache-Control', 'no-store');
+      res.status(503).json({ message: 'Advanced season stats are paused.' });
+    });
+  }
   app.use(updateQuotas);
 
   RegisterRoutes(app);

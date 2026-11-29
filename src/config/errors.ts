@@ -1,5 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
-import { AuthorizationError, UserMessageError } from '../globals';
+import {
+  AdvancedSeasonRefreshPending,
+  AuthorizationError,
+  UserMessageError,
+} from '../globals';
 import { ValidateError } from 'tsoa';
 import { isPreviewPath } from './middleware/previewResponses';
 
@@ -30,6 +34,14 @@ export default function errorHandler(
     return res.status(400).json({
       message: err.message,
     });
+  }
+
+  if (err instanceof AdvancedSeasonRefreshPending) {
+    res.set('Retry-After', '5');
+    res.set('Cache-Control', 'no-store');
+    return res
+      .status(503)
+      .json({ message: 'Advanced season stats are refreshing.' });
   }
 
   if (err instanceof Error) {

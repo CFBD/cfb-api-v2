@@ -1,14 +1,13 @@
 import { randomUUID } from 'crypto';
-import { getRedisClient } from '../../config/redis';
+import {
+  CacheRedis,
+  getRedisClient,
+  publishCacheEntry,
+  releaseCacheLock,
+} from '../../config/redis';
 import { checkDeadline, PreviewDataError } from './previewRead';
 
 const prefix = 'cfb-api:v1:game-preview:';
-const publishScript =
-  "if redis.call('get',KEYS[1]) == ARGV[1] then " +
-  "redis.call('psetex',KEYS[2],ARGV[2],ARGV[3]); return 1 else return 0 end";
-const releaseScript =
-  "if redis.call('get',KEYS[1]) == ARGV[1] then " +
-  "return redis.call('del',KEYS[1]) else return 0 end";
 export const waitUntil = async <T>(
   work: Promise<T>,
   deadline: number,
@@ -49,18 +48,7 @@ export const cacheLifetime = (data: unknown, ttl: number): number => {
 };
 
 // One queue per worker; component loaders never enqueue nested refresh jobs.
-export interface PreviewRedis {
-  get(key: string): Promise<string | null>;
-  set(
-    key: string,
-    value: string,
-    options: { NX: true; PX: number },
-  ): Promise<string | null>;
-  eval(
-    script: string,
-    options: { keys: string[]; arguments: string[] },
-  ): Promise<unknown>;
-}
+export type PreviewRedis = CacheRedis;
 export const createPreviewCache = (
   redis: () => Promise<PreviewRedis | null> = getRedisClient,
   namespace = prefix,
@@ -186,7 +174,7 @@ export const createPreviewCache = (
             });
             try {
               await command(
-                client.eval(publishScript, {
+                client.eval(publishCacheEntry, {
                   keys: [lock, key],
                   arguments: [token, String(lifetime), entry],
                 }),
@@ -200,7 +188,7 @@ export const createPreviewCache = (
           if (client && token) {
             try {
               await command(
-                client.eval(releaseScript, {
+                client.eval(releaseCacheLock, {
                   keys: [lock],
                   arguments: [token],
                 }),

@@ -12,6 +12,7 @@ import { getRedisClient } from '../../config/redis';
 jest.mock('../../config/redis', () => {
   const entries = new Map<string, string>();
   return {
+    ...jest.requireActual('../../config/redis'),
     getRedisClient: jest.fn(async () => ({
       get: async (key: string) => entries.get(key) ?? null,
       set: async (key: string, value: string) => {

@@ -7,6 +7,11 @@ const mockReplicaSelectFrom = jest.fn();
 const mockReplicaTask = jest.fn();
 const mockReplicaWith = jest.fn();
 
+jest.mock('../../config/redis', () => ({
+  ...jest.requireActual('../../config/redis'),
+  getRedisClient: jest.fn().mockResolvedValue(null),
+}));
+
 jest.mock('../../config/database', () => ({
   db: {
     any: mockPrimaryAny,
@@ -33,6 +38,7 @@ import {
   getPlayerSeasonStats,
   getPlayerSeasonSuccessRates,
 } from './service';
+import { DivisionClassification } from '../enums';
 
 const createQueryBuilder = (): Record<string, jest.Mock> => {
   const builder: Record<string, jest.Mock> = {};
@@ -57,10 +63,6 @@ const createQueryBuilder = (): Record<string, jest.Mock> => {
   return builder;
 };
 
-type ReplicaTaskContext = {
-  batch: (tasks: Promise<unknown[]>[]) => Promise<unknown[][]>;
-};
-
 describe('stats replica routing', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -70,14 +72,6 @@ describe('stats replica routing', () => {
     mockReplicaSelectFrom.mockReturnValue(createQueryBuilder());
     mockReplicaWith.mockReturnValue(createQueryBuilder());
     mockReplicaAny.mockResolvedValue([]);
-    mockReplicaTask.mockImplementation(
-      async (
-        callback: (task: ReplicaTaskContext) => Promise<unknown[][]>,
-      ): Promise<unknown[][]> =>
-        await callback({
-          batch: async (tasks) => await Promise.all(tasks),
-        }),
-    );
   });
 
   test('routes /stats/player/season through the replica', async () => {
@@ -102,10 +96,59 @@ describe('stats replica routing', () => {
 
     expect(mockReplicaSelectFrom).toHaveBeenCalledWith('gameHavocStats');
     expect(mockReplicaAny).toHaveBeenCalledTimes(3);
-    expect(mockReplicaTask).toHaveBeenCalledTimes(1);
+    expect(mockReplicaTask).not.toHaveBeenCalled();
     expect(mockPrimarySelectFrom).not.toHaveBeenCalled();
     expect(mockPrimaryAny).not.toHaveBeenCalled();
     expect(mockPrimaryTask).not.toHaveBeenCalled();
+  });
+
+  test('shares equivalent whole-season reads until one minute after completion', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(100_000);
+    try {
+      const first = getAdvancedStats(2026);
+      const second = getAdvancedStats(
+        2026,
+        undefined,
+        false,
+        undefined,
+        undefined,
+        DivisionClassification.FBS,
+      );
+      expect(second).toBe(first);
+      clock.mockReturnValue(130_000);
+      await first;
+      clock.mockReturnValue(189_999);
+      await getAdvancedStats(2026);
+      expect(mockReplicaAny).toHaveBeenCalledTimes(3);
+      clock.mockReturnValue(190_000);
+      await getAdvancedStats(2026);
+      expect(mockReplicaAny).toHaveBeenCalledTimes(6);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('keeps classification, garbage time, team, and week scopes distinct', async () => {
+    await getAdvancedStats(2024);
+    await getAdvancedStats(2024, undefined, true);
+    await getAdvancedStats(
+      2024,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      DivisionClassification.FCS,
+    );
+    await getAdvancedStats(2024, 'Michigan');
+    await getAdvancedStats(2024, undefined, false, 1, 3);
+    expect(mockReplicaAny).toHaveBeenCalledTimes(15);
+  });
+
+  test('retries a failed whole-season calculation', async () => {
+    mockReplicaAny.mockRejectedValueOnce(new Error('query failed'));
+    await expect(getAdvancedStats(2023)).rejects.toThrow('query failed');
+    await expect(getAdvancedStats(2023)).resolves.toEqual([]);
+    expect(mockReplicaAny).toHaveBeenCalledTimes(6);
   });
 
   test('routes /stats/game/advanced through the replica', async () => {
