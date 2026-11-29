@@ -1,3 +1,10 @@
+## [5.34.1](https://github.com/CFBD/cfb-api-v2/compare/v5.34.0...v5.34.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **stats:** advanced stats performance ([48badd3](https://github.com/CFBD/cfb-api-v2/commit/48badd3e1a0928b117b90491f25c537aec6037a9))
+
 # [5.34.0](https://github.com/CFBD/cfb-api-v2/compare/v5.33.3...v5.34.0) (2026-11-18)
 
 
