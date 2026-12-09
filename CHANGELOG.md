@@ -1,3 +1,10 @@
+## [5.34.2](https://github.com/CFBD/cfb-api-v2/compare/v5.34.1...v5.34.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** python package build ([2ca5ec9](https://github.com/CFBD/cfb-api-v2/commit/2ca5ec99ffb8e4e6f8fa7f14275e0e1ea380a5a2))
+
 ## [5.34.1](https://github.com/CFBD/cfb-api-v2/compare/v5.34.0...v5.34.1) (2026-11-29)
 
 
