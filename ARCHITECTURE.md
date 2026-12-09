@@ -325,7 +325,10 @@ usage; they do not eliminate CPU-heavy response serialization.
 dependencies, checks documentation, validates the commit message with
 commitlint, runs tests, publishes a semantic-release release, builds and signs a
 Docker image, deploys over SSH, announces to Discord, and regenerates the Python
-client from the deployed OpenAPI spec.
+client from the deployed OpenAPI spec. The Python job runs OpenAPI Generator
+7.28.0 locally on Temurin Java 17 with the `python-pydantic-v1` generator. It
+downloads the pinned CLI JAR from Maven Central, validates the spec version,
+and generates the `cfbd` package without using the public generation service.
 
 The C# SDK job applies a private schema-name compatibility alias, generates
 with pinned Kiota 1.35.0, and removes stale generated source. It verifies repeat

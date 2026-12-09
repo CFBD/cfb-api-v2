@@ -180,25 +180,30 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
       - name: Install dependencies
         run: |
-          sudo apt install wget -y
-          sudo apt install unzip -y
           sudo apt install jq -y
           sudo apt install curl -y
       - name: Generate library
         id: generate
         run: |
-          api_version=$(curl https://api.collegefootballdata.com/api-docs.json | jq .info.version)
-          api_version=${api_version%\"}
-          api_version=${api_version#\"}
-          package_version=(${api_version})
-          code=$(curl -X POST -H "content-type:application/json" -d '{"openAPIUrl": "https://api.collegefootballdata.com/api-docs.json", "options": { "packageName": "cfbd", "projectName": "cfbd", "packageUrl": "https://github.com/CFBD/cfbd-python", "packageVersion": "'"${package_version}"'"}}' https://api.openapi-generator.tech/api/gen/clients/python-pydantic-v1 | jq '. | .code')
-          code=${code%\"}
-          code=${code#\"}
-          wget 'http://api.openapi-generator.tech/api/gen/download/'"${code}"''
-          unzip $code
-          echo "package_version=$package_version" >> $GITHUB_ENV
+          curl --fail-with-body --silent --show-error --location \
+            https://api.collegefootballdata.com/api-docs.json -o api-docs.json
+          package_version=$(jq -er '.info.version | strings | select(length > 0)' api-docs.json)
+          curl --fail-with-body --silent --show-error --location \
+            https://repo.maven.apache.org/maven2/org/openapitools/openapi-generator-cli/7.28.0/openapi-generator-cli-7.28.0.jar \
+            -o openapi-generator-cli.jar
+          java -jar openapi-generator-cli.jar generate \
+            -i api-docs.json \
+            -g python-pydantic-v1 \
+            -o python-pydantic-v1-client \
+            --additional-properties "packageName=cfbd,projectName=cfbd,packageUrl=https://github.com/CFBD/cfbd-python,packageVersion=$package_version"
+          echo "package_version=$package_version" >> "$GITHUB_ENV"
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
