@@ -1,3 +1,10 @@
+## [5.34.3](https://github.com/CFBD/cfb-api-v2/compare/v5.34.2...v5.34.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **stats:** fixing duplicate player ppa entries ([878c336](https://github.com/CFBD/cfb-api-v2/commit/878c3361bdcd265fd455b8dd8fd549cf26d77e17))
+
 ## [5.34.2](https://github.com/CFBD/cfb-api-v2/compare/v5.34.1...v5.34.2) (2026-12-09)
 
 
