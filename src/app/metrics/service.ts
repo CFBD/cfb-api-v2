@@ -626,7 +626,7 @@ export const getPredictedPointsAddedByPlayerGame = async (
       usage: PlayerUsageStats;
     },
     'usage',
-    {}
+    object
   >;
 
   if (excludeGarbageTime) {
@@ -638,14 +638,21 @@ export const getPredictedPointsAddedByPlayerGame = async (
   let query = baseQuery
     .innerJoin('game', 'game.id', 'usage.gameId')
     .where('game.status', 'not in', HIDDEN_GAME_STATUSES)
-    .innerJoin('team', 'usage.school', 'team.school')
+    // School names are not unique; resolve the team within this game.
+    .innerJoin('gameTeam as ownTeam', 'usage.gameId', 'ownTeam.gameId')
+    .innerJoin('team', (join) =>
+      join
+        .onRef('ownTeam.teamId', '=', 'team.id')
+        .onRef('usage.school', '=', 'team.school'),
+    )
     .innerJoin('gameTeam', (join) =>
       join
         .onRef('usage.gameId', '=', 'gameTeam.gameId')
-        .onRef('team.id', '<>', 'gameTeam.teamId'),
+        .onRef('ownTeam.teamId', '<>', 'gameTeam.teamId'),
     )
     .innerJoin('team as opponent', 'gameTeam.teamId', 'opponent.id')
     .select([
+      'usage.gameId',
       'usage.season',
       'usage.week',
       'usage.seasonType',
@@ -698,6 +705,7 @@ export const getPredictedPointsAddedByPlayerGame = async (
 
   return results.map(
     (r): PlayerGamePredictedPointsAdded => ({
+      gameId: r.gameId,
       season: r.season,
       week: r.week,
       seasonType: r.seasonType as SeasonType,
@@ -749,7 +757,7 @@ export const getPredictedPointsAddedByPlayerSeason = async (
       usage: PlayerUsageStats;
     },
     'usage',
-    {}
+    object
   >;
 
   if (excludeGarbageTime) {
@@ -761,7 +769,13 @@ export const getPredictedPointsAddedByPlayerSeason = async (
   let query = baseQuery
     .innerJoin('game', 'game.id', 'usage.gameId')
     .where('game.status', 'not in', HIDDEN_GAME_STATUSES)
-    .innerJoin('team', 'usage.school', 'team.school')
+    // School names are not unique; resolve the team within this game.
+    .innerJoin('gameTeam as ownTeam', 'usage.gameId', 'ownTeam.gameId')
+    .innerJoin('team', (join) =>
+      join
+        .onRef('ownTeam.teamId', '=', 'team.id')
+        .onRef('usage.school', '=', 'team.school'),
+    )
     .leftJoin('conferenceTeam', (join) =>
       join
         .onRef('team.id', '=', 'conferenceTeam.teamId')
@@ -775,6 +789,7 @@ export const getPredictedPointsAddedByPlayerSeason = async (
     )
     .leftJoin('conference', 'conferenceTeam.conferenceId', 'conference.id')
     .groupBy([
+      'team.id',
       'usage.season',
       'usage.athleteId',
       'usage.name',

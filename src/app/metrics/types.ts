@@ -82,6 +82,10 @@ export interface PlayerGamePredictedPointsAdded {
   /**
    * @isInt
    */
+  gameId: number;
+  /**
+   * @isInt
+   */
   season: number;
   /**
    * @isInt

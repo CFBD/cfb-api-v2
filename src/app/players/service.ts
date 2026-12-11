@@ -536,7 +536,13 @@ export const getPlayerUsage = async (
   }
 
   let query = baseQuery
-    .innerJoin('team', 'usage.school', 'team.school')
+    // School names are not unique; resolve the team within this game.
+    .innerJoin('gameTeam as ownTeam', 'usage.gameId', 'ownTeam.gameId')
+    .innerJoin('team', (join) =>
+      join
+        .onRef('ownTeam.teamId', '=', 'team.id')
+        .onRef('usage.school', '=', 'team.school'),
+    )
     .leftJoin('conferenceTeam', (join) =>
       join
         .onRef('team.id', '=', 'conferenceTeam.teamId')
@@ -550,6 +556,7 @@ export const getPlayerUsage = async (
     )
     .leftJoin('conference', 'conferenceTeam.conferenceId', 'conference.id')
     .groupBy([
+      'team.id',
       'usage.season',
       'usage.athleteId',
       'usage.name',
